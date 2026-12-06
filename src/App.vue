@@ -1,85 +1,27 @@
-<script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
-import HelloWorld from './components/HelloWorld.vue'
-</script>
-
 <template>
-  <header>
-    <img alt="Vue logo" class="logo" src="@/assets/logo.svg" width="125" height="125" />
+  <main class="landing">
+    <div class="glow glow-one" aria-hidden="true"></div>
+    <div class="glow glow-two" aria-hidden="true"></div>
 
-    <div class="wrapper">
-      <HelloWorld msg="You did it!" />
+    <header class="topbar">
+      <a class="wordmark" href="/" aria-label="Suomen Meshverkot, etusivu">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>suomen<span class="wordmark-light">meshverkot</span></span>
+      </a>
+      <span class="status"><span class="status-dot"></span> Uusi sivusto työn alla</span>
+    </header>
 
-      <nav>
-        <RouterLink to="/">Home</RouterLink>
-        <RouterLink to="/about">About</RouterLink>
-      </nav>
-    </div>
-  </header>
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow"><span></span> Yhdessä yhteydessä</p>
+      <h1 id="page-title">Uusi verkkosivusto<br /><span>tulossa pian.</span></h1>
+      <p class="intro">Rakennamme Suomen Meshverkot sivustoa.</p>
+      <div class="hero-line" aria-hidden="true"><span></span></div>
+      <p class="signature">Suomen Meshverkot <span>·</span> Yhteisöllistä verkkoa Suomessa</p>
+    </section>
 
-  <RouterView />
+    <footer class="footer">
+      <span>© {{ new Date().getFullYear() }} Suomen Meshverkot</span
+      ><span class="footer-note">Kiitos kun odotat.</span>
+    </footer>
+  </main>
 </template>
-
-<style scoped>
-header {
-  line-height: 1.5;
-  max-height: 100vh;
-}
-
-.logo {
-  display: block;
-  margin: 0 auto 2rem;
-}
-
-nav {
-  width: 100%;
-  font-size: 12px;
-  text-align: center;
-  margin-top: 2rem;
-}
-
-nav a.router-link-exact-active {
-  color: var(--color-text);
-}
-
-nav a.router-link-exact-active:hover {
-  background-color: transparent;
-}
-
-nav a {
-  display: inline-block;
-  padding: 0 1rem;
-  border-left: 1px solid var(--color-border);
-}
-
-nav a:first-of-type {
-  border: 0;
-}
-
-@media (min-width: 1024px) {
-  header {
-    display: flex;
-    place-items: center;
-    padding-right: calc(var(--section-gap) / 2);
-  }
-
-  .logo {
-    margin: 0 2rem 0 0;
-  }
-
-  header .wrapper {
-    display: flex;
-    place-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  nav {
-    text-align: left;
-    margin-left: -1rem;
-    font-size: 1rem;
-
-    padding: 1rem 0;
-    margin-top: 1rem;
-  }
-}
-</style>
