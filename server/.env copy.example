@@ -1,0 +1,32 @@
+# Copy to .env and fill in. All values are optional except MESHTASTIC_MQTT_URL.
+
+# --- HTTP ---
+PORT=8080
+# Comma-separated browser origins allowed to call the API, or * for any.
+CORS_ORIGINS=https://suomenmeshverkot.net,http://localhost:5173
+MAX_SSE_CLIENTS=500
+
+# --- State ---
+STATE_FILE=./data/state.json
+# Nodes not heard for this many hours are dropped (168 = 7 days).
+NODE_TTL_HOURS=168
+RECENT_PACKET_LIMIT=200
+
+# --- Privacy ---
+# Publish the text of public broadcast messages. DMs are never published.
+EXPOSE_TEXT_MESSAGES=false
+# Reduce published positions to at most N bits (32 = as sent, 16 ≈ 360 m, 13 ≈ 3 km, 0 = hide).
+MAX_POSITION_PRECISION_BITS=32
+# Node ids that are never stored or published.
+NODE_DENYLIST=
+
+# --- Meshtastic MQTT source ---
+MESHTASTIC_ENABLED=true
+# mqtt:// or mqtts:// (TLS). Use read-only credentials.
+MESHTASTIC_MQTT_URL=mqtts://mqtt.example.fi:8883
+MESHTASTIC_MQTT_USERNAME=
+MESHTASTIC_MQTT_PASSWORD=
+# Comma-separated topic filters.
+MESHTASTIC_MQTT_TOPICS=msh/EU_868/#
+# Channels to decrypt, as Name=base64psk. AQ== is the public default key.
+MESHTASTIC_CHANNEL_KEYS=LongFast=AQ==,MediumFast=AQ==

@@ -1,0 +1,7 @@
+# Context is the repo root (see Dockerfile). Only shared/ and server/ are needed.
+*
+!shared/
+!server/package.json
+!server/package-lock.json
+!server/src/
+server/src/**/*.test.ts
