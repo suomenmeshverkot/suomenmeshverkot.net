@@ -27,12 +27,6 @@ const { stats, live } = useMeshStats()
         <a class="discord-cta" :href="MESH_FINLAND_DISCORD" target="_blank" rel="noopener">
           Liity Mesh Finland -Discordiin <span aria-hidden="true">→</span>
         </a>
-        <ul class="sites" aria-label="Protokollakohtaiset sivustot">
-          <li v-for="site in COMMUNITY_SITES" :key="site.href">
-            <span class="site-protocol">{{ site.protocol }}</span>
-            <a :href="site.href" target="_blank" rel="noopener">{{ site.label }}</a>
-          </li>
-        </ul>
       </div>
 
       <!-- Shown only once the mesh API answers; the page works without it. -->
@@ -64,6 +58,19 @@ const { stats, live } = useMeshStats()
           <RouterLink class="pulse-link" to="/live">Seuraa liikennettä livenä →</RouterLink>
         </div>
       </Transition>
+
+      <div class="community">
+        <p class="community-intro">
+          Odottaessasi sivuton valmistumista, käythän tutustumassa myös muihin liittyviin
+          sivustoihin kuten
+        </p>
+        <ul class="sites" aria-label="Protokollakohtaiset sivustot">
+          <li v-for="site in COMMUNITY_SITES" :key="site.href">
+            <span class="site-protocol">{{ site.protocol }}</span>
+            <a :href="site.href" target="_blank" rel="noopener">{{ site.label }}</a>
+          </li>
+        </ul>
+      </div>
 
       <div class="hero-line" aria-hidden="true"><span></span></div>
       <p class="signature">Suomen Meshverkot <span>·</span> Yhteisöllistä verkkoa Suomessa</p>
@@ -102,6 +109,12 @@ const { stats, live } = useMeshStats()
   margin: 0;
   padding: 0;
   list-style: none;
+  font-size: 13px;
+}
+.community-intro {
+  flex-basis: 100%;
+  margin: 0;
+  color: #789187;
   font-size: 13px;
 }
 .sites li {
