@@ -14,7 +14,7 @@ COPY server/src ./src
 RUN mkdir -p /data && chown node:node /data
 USER node
 
-ENV PORT=8080 STATE_FILE=/data/state.json
+ENV PORT=8080 STATE_FILE=/data/state.json REGISTRY_DB=/data/registry.db
 EXPOSE 8080
 VOLUME /data
 

@@ -1,5 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Network, StreamEvent } from '../../shared/mesh.ts'
+import { sendJson as json } from './http-util.ts'
+import type { RegistryHandler } from './registry-http.ts'
 import type { SourceStatus } from './sources/types.ts'
 import type { MeshStore } from './store.ts'
 
@@ -7,6 +9,8 @@ export interface HttpOptions {
   corsOrigins: string[]
   maxSseClients: number
   sourceStatus: () => SourceStatus[]
+  /** Node registry routes; omitted when the registry is disabled. */
+  registry?: RegistryHandler
 }
 
 const NETWORKS: readonly Network[] = ['meshtastic', 'meshcore']
@@ -54,11 +58,6 @@ export function createHttpServer(store: MeshStore, options: HttpOptions): Server
     }
   }
 
-  function json(res: ServerResponse, status: number, body: unknown): void {
-    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(body))
-  }
-
   function stream(req: IncomingMessage, res: ServerResponse, mode: StreamMode): void {
     if (clients.size >= options.maxSseClients) {
       res.writeHead(503, { 'Retry-After': '30' })
@@ -89,16 +88,26 @@ export function createHttpServer(store: MeshStore, options: HttpOptions): Server
     setCors(req, res)
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
         'Access-Control-Max-Age': '86400',
       })
       res.end()
       return
     }
+    const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost')
+    if (
+      options.registry &&
+      /^\/api\/(pow|registrations|manage|manage-link|contact)(\/|$)/.test(pathname)
+    ) {
+      void options.registry(req, res, pathname).then((handled) => {
+        if (!handled) json(res, 404, { error: 'not found' })
+      })
+      return
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD')
       return json(res, 405, { error: 'method not allowed' })
 
-    const { pathname, searchParams } = new URL(req.url ?? '/', 'http://localhost')
     if (pathname === '/api/health') {
       return json(res, 200, {
         ok: true,

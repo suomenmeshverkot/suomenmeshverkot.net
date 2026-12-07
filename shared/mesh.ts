@@ -112,3 +112,78 @@ export type StreamEvent =
   | { type: 'nodeRemoved'; data: { key: string } }
   | { type: 'packet'; data: MeshPacketSummary }
   | { type: 'stats'; data: NetworkStats }
+
+// ---------------------------------------------------------------------------------------------
+// Node registry: owners register a node, print a QR label linking to /n/<code>, and visitors can
+// contact the owner through a relayed form. The owner's email is never part of a public type.
+
+/** Fields the owner fills in. Shared by the register and edit forms. */
+export interface NodeProfileInput {
+  network: Network
+  /** Network-native id, e.g. `!a1b2c3d4`. Normalised by the server. */
+  nodeId: string
+  /** Name printed on the label and shown on the node page. */
+  name: string
+  description?: string
+  /** Rough location in words, e.g. "Tampere, kerrostalon katolla". Never coordinates. */
+  locationHint?: string
+  /** Show the "contact the owner" form on the public page. */
+  contactEnabled: boolean
+}
+
+export interface RegisterRequest extends NodeProfileInput {
+  email: string
+  pow: PowSolution
+}
+
+/** Public data behind /n/<code>. */
+export interface PublicNodeProfile extends NodeProfileInput {
+  /** Short code in the label URL, e.g. `K7Q2AB`. */
+  code: string
+  createdAt: number
+  updatedAt: number
+  /** Current state from the live network, when the node has been heard. */
+  live?: MeshNode
+}
+
+/** What the owner sees on the manage page. */
+export interface PrivateNodeProfile extends PublicNodeProfile {
+  email: string
+}
+
+export interface ContactRequest {
+  senderName: string
+  senderEmail: string
+  message: string
+  pow: PowSolution
+  /** Honeypot: must stay empty. */
+  website?: string
+}
+
+export interface ManageLinkRequest {
+  email: string
+  pow: PowSolution
+}
+
+/** Proof-of-work challenge from GET /api/pow (anti-spam, no third-party captcha). */
+export interface PowChallenge {
+  algorithm: 'SHA-256'
+  /** Find `number` in [0, maxNumber] such that sha256(salt + number) === challenge (hex). */
+  challenge: string
+  salt: string
+  maxNumber: number
+  signature: string
+}
+
+export interface PowSolution {
+  challenge: string
+  salt: string
+  number: number
+  signature: string
+}
+
+/** Error body for 4xx/5xx responses. `field` names the input that failed validation. */
+export interface ApiError {
+  error: string
+  field?: string
+}

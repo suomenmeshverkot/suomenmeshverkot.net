@@ -53,6 +53,24 @@ export const config = {
   maxSseClients: int('MAX_SSE_CLIENTS', 500),
   recentPacketLimit: int('RECENT_PACKET_LIMIT', 200),
 
+  /** Behind a reverse proxy: take the client IP from X-Forwarded-For (for rate limits). */
+  trustProxy: bool('TRUST_PROXY', false),
+
+  // Node registry (QR labels, node pages, contact relay)
+  registry: {
+    enabled: bool('REGISTRY_ENABLED', true),
+    dbFile: str('REGISTRY_DB', './data/registry.db'),
+    /** Public website origin, used in emailed links. */
+    siteUrl: str('PUBLIC_SITE_URL', 'https://suomenmeshverkot.net'),
+    /** e.g. smtps://user:pass@smtp.example.fi:465. Empty: mails are printed to the log. */
+    smtpUrl: str('SMTP_URL', ''),
+    mailFrom: str('MAIL_FROM', 'Suomen Meshverkot <noreply@suomenmeshverkot.net>'),
+    /** HMAC key for anti-spam challenges. Random per start if unset. */
+    powSecret: str('POW_SECRET', ''),
+    /** Proof-of-work difficulty: average cost is maxNumber / 2 SHA-256 hashes in the browser. */
+    powMaxNumber: int('POW_MAX_NUMBER', 50_000),
+  },
+
   // Privacy
   /** Publish the text of broadcast text messages. Off by default. */
   exposeTextMessages: bool('EXPOSE_TEXT_MESSAGES', false),

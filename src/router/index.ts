@@ -15,6 +15,30 @@ const router = createRouter({
       component: () => import('../views/LiveView.vue'),
     },
     {
+      path: '/lappu',
+      name: 'register',
+      component: () => import('../views/RegisterView.vue'),
+    },
+    {
+      // Linked from the label QR code. The QR encodes /N/<CODE> in uppercase; routes are
+      // case-insensitive, so both forms match.
+      path: '/n/:code',
+      name: 'node',
+      component: () => import('../views/NodeView.vue'),
+      props: true,
+    },
+    {
+      path: '/hallinta/:code',
+      name: 'manage',
+      component: () => import('../views/ManageView.vue'),
+      props: true,
+    },
+    {
+      path: '/tietosuoja',
+      name: 'privacy',
+      component: () => import('../views/PrivacyView.vue'),
+    },
+    {
       path: '/about',
       name: 'about',
       // route level code-splitting

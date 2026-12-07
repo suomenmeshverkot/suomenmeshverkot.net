@@ -55,7 +55,10 @@ const { stats, live } = useMeshStats()
           <p class="pulse-note">
             Live-luvut toistaiseksi vain Meshtastic-verkosta. MeshCore tulossa myöhemmin.
           </p>
-          <RouterLink class="pulse-link" to="/live">Seuraa liikennettä livenä →</RouterLink>
+          <div class="pulse-links">
+            <RouterLink class="pulse-link" to="/live">Seuraa liikennettä livenä →</RouterLink>
+            <RouterLink class="pulse-link" to="/lappu">Tee nodellesi QR-lappu →</RouterLink>
+          </div>
         </div>
       </Transition>
 
@@ -254,6 +257,11 @@ const { stats, live } = useMeshStats()
   letter-spacing: 0.02em;
 }
 
+.pulse-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
 .pulse-link {
   display: inline-block;
   margin-top: 14px;

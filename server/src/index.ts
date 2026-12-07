@@ -1,6 +1,11 @@
+import { randomBytes } from 'node:crypto'
 import { config } from './config.ts'
 import { createHttpServer } from './http.ts'
 import { log } from './log.ts'
+import { createMailer } from './mail.ts'
+import { Pow } from './pow.ts'
+import { Registry } from './registry.ts'
+import { createRegistryHandler } from './registry-http.ts'
 import { MeshtasticSource } from './sources/meshtastic/index.ts'
 import type { MeshSource } from './sources/types.ts'
 import { MeshStore } from './store.ts'
@@ -21,10 +26,27 @@ if (config.meshtastic.enabled) sources.push(new MeshtasticSource(config.meshtast
 // Future: if (config.meshcore.enabled) sources.push(new MeshcoreSource(...))
 if (sources.length === 0) log.warn('No sources enabled; the API will serve persisted state only')
 
+const registry = config.registry.enabled ? new Registry(config.registry.dbFile) : undefined
+const registryHttp = registry
+  ? createRegistryHandler({
+      registry,
+      store,
+      mailer: createMailer(config.registry.smtpUrl, config.registry.mailFrom),
+      pow: new Pow({
+        secret: config.registry.powSecret || randomBytes(32).toString('hex'),
+        maxNumber: config.registry.powMaxNumber,
+        ttlMs: 10 * 60 * 1000,
+      }),
+      siteUrl: config.registry.siteUrl,
+      trustProxy: config.trustProxy,
+    })
+  : undefined
+
 const server = createHttpServer(store, {
   corsOrigins: config.corsOrigins,
   maxSseClients: config.maxSseClients,
   sourceStatus: () => sources.map((s) => s.status()),
+  registry: registryHttp?.handle,
 })
 
 async function persist(): Promise<void> {
@@ -40,6 +62,7 @@ const timers = [
   setInterval(() => store.emitStats(), 10_000),
   setInterval(() => store.prune(), 60_000),
   setInterval(persist, 60_000),
+  setInterval(() => registryHttp?.prune(), 10 * 60_000),
 ]
 
 server.listen(config.port, config.host, () => {
@@ -56,6 +79,7 @@ async function shutdown(signal: string): Promise<void> {
   await Promise.allSettled(sources.map((s) => s.stop()))
   server.close()
   await persist()
+  registry?.close()
   process.exit(0)
 }
 process.on('SIGINT', () => void shutdown('SIGINT'))
