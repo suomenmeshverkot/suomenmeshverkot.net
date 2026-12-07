@@ -6,6 +6,9 @@ services:
     restart: unless-stopped
     init: true
     env_file: .env
+    environment:
+      # Always persist to the volume, even if .env sets something else.
+      STATE_FILE: /data/state.json
     # Bound to localhost: put a TLS reverse proxy (Caddy/nginx) in front. See server/README.md.
     ports:
       - '127.0.0.1:8080:8080'
