@@ -1,0 +1,16 @@
+services:
+  mesh-api:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    # Bound to localhost: put a TLS reverse proxy (Caddy/nginx) in front. See server/README.md.
+    ports:
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - mesh-api-data:/data
+
+volumes:
+  mesh-api-data:

@@ -10,6 +10,11 @@ const router = createRouter({
       component: HomeView,
     },
     {
+      path: '/live',
+      name: 'live',
+      component: () => import('../views/LiveView.vue'),
+    },
+    {
       path: '/about',
       name: 'about',
       // route level code-splitting

@@ -1,0 +1,114 @@
+// Types shared between the backend (server/) and the Vue frontend (src/).
+// Type-only module: keep it free of runtime code so both sides can import it with `import type`.
+
+/** Mesh networks the backend can ingest. MeshCore is reserved for a future source. */
+export type Network = 'meshtastic' | 'meshcore'
+
+export interface NodePosition {
+  lat: number
+  lon: number
+  alt?: number
+  /** Meshtastic position precision in bits (32 = full precision). */
+  precisionBits?: number
+  /** Unix ms when the position was received. */
+  time: number
+}
+
+export interface DeviceTelemetry {
+  batteryLevel?: number
+  voltage?: number
+  channelUtilization?: number
+  airUtilTx?: number
+  uptimeSeconds?: number
+  time: number
+}
+
+export interface EnvironmentTelemetry {
+  temperature?: number
+  relativeHumidity?: number
+  barometricPressure?: number
+  time: number
+}
+
+export interface NodeNeighbor {
+  id: string
+  snr: number
+}
+
+export interface MeshNode {
+  /** Globally unique key: `${network}:${id}`. */
+  key: string
+  network: Network
+  /** Network-native id, e.g. `!a1b2c3d4` for Meshtastic. */
+  id: string
+  longName?: string
+  shortName?: string
+  hwModel?: string
+  role?: string
+  firmwareVersion?: string
+  modemPreset?: string
+  region?: string
+  position?: NodePosition
+  device?: DeviceTelemetry
+  environment?: EnvironmentTelemetry
+  neighbors?: NodeNeighbor[]
+  /** Hops between the node and the gateway that last heard it. */
+  hopsAway?: number
+  /** Node uplinks packets to MQTT. */
+  isGateway: boolean
+  /** Unix ms. */
+  firstSeen: number
+  /** Unix ms. */
+  lastSeen: number
+}
+
+export interface MeshPacketSummary {
+  /** Dedupe key: `${network}:${from}:${packetId}`. */
+  key: string
+  network: Network
+  from: string
+  /** Destination node id, or `^all` for broadcast. */
+  to: string
+  /** Payload type, e.g. `POSITION_APP`, or `ENCRYPTED` when it could not be decrypted. */
+  type: string
+  channel?: string
+  /** First gateway that uplinked the packet. */
+  gateway?: string
+  hops?: number
+  snr?: number
+  rssi?: number
+  /** Only present for broadcast text messages when the server enables EXPOSE_TEXT_MESSAGES. */
+  text?: string
+  /** Unix ms. */
+  time: number
+}
+
+export interface NetworkStats {
+  startedAt: number
+  nodes: number
+  /** Nodes heard in the last hour. */
+  activeNodes: number
+  /** Gateways heard in the last hour. */
+  activeGateways: number
+  nodesWithPosition: number
+  packetsTotal: number
+  packetsPerMinute: number
+}
+
+export interface Snapshot {
+  generatedAt: number
+  nodes: MeshNode[]
+  recentPackets: MeshPacketSummary[]
+  stats: NetworkStats
+}
+
+/**
+ * Events sent over the SSE stream at GET /api/stream. Event name = `type`, data = JSON `data`.
+ * With `?only=stats` the stream carries only `stats` events.
+ */
+export type StreamEvent =
+  | { type: 'snapshot'; data: Snapshot }
+  | { type: 'node'; data: MeshNode }
+  | { type: 'nodeRemoved'; data: { key: string } }
+  | { type: 'packet'; data: MeshPacketSummary }
+  | { type: 'stats'; data: NetworkStats }
