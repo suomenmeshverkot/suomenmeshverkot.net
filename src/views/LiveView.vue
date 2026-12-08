@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { MeshNode } from '../../shared/mesh.ts'
 import { useMeshLive, type StreamStatus } from '@/composables/useMeshLive'
+import SitePageHeader from '@/components/SitePageHeader.vue'
+import SitePageFooter from '@/components/SitePageFooter.vue'
 import { MESH_FINLAND_DISCORD } from '@/links'
 
 const { nodes, nodeByKey, packets, stats, status } = useMeshLive(80)
@@ -186,6 +188,7 @@ function clockTime(ms: number): string {
         </ol>
       </section>
     </div>
+    <SitePageFooter />
   </main>
 </template>
 

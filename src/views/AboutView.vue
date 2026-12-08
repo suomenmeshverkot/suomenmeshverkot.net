@@ -1,7 +1,12 @@
+<script setup lang="ts">
+import SitePageHeader from '@/components/SitePageHeader.vue'
+import SitePageFooter from '@/components/SitePageFooter.vue'
+</script>
 <template>
   <div class="about">
     <h1>This is an about page</h1>
-  </div>
+    <SitePageFooter />
+  </main>
 </template>
 
 <style>
