@@ -3,10 +3,13 @@ import SitePageHeader from '@/components/SitePageHeader.vue'
 import SitePageFooter from '@/components/SitePageFooter.vue'
 </script>
 <template>
-  <div class="about">
-    <h1>This is an about page</h1>
+  <div class="content-page about">
+    <SitePageHeader />
+    <main class="about-content">
+      <h1>This is an about page</h1>
+    </main>
     <SitePageFooter />
-  </main>
+  </div>
 </template>
 
 <style>
