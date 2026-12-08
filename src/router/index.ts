@@ -22,6 +22,12 @@ const router = createRouter({
       // which is lazy-loaded when the route is visited.
       component: () => import('../views/AboutView.vue'),
     },
+    {
+      path: '/etiketti',
+      name: 'etiketti',
+      component: () => import('../views/EtiquetteView.vue'),
+      alias: '/etiquette',
+    },
   ],
 })
 
