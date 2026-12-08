@@ -58,6 +58,12 @@ async function requestLink(): Promise<void> {
         asennettuja nodeja luullaan välillä epäilyttäviksi.
       </p>
 
+      <p class="sub-muted">
+        Etkö halua rekisteröityä?
+        <RouterLink to="/lappu/oma">Tee lappu omilla yhteystiedoilla</RouterLink> – silloin
+        sähköpostiosoitteesi näkyy lapussa.
+      </p>
+
       <p v-if="deleted && !sentTo" class="sub-notice">Node ja sen tiedot on poistettu.</p>
 
       <section v-if="sentTo" class="sub-card" aria-live="polite">

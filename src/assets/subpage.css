@@ -37,7 +37,7 @@
 .sub-page p {
   line-height: 1.65;
 }
-.sub-page a {
+.sub-page a:not(.sub-btn) {
   color: #a0dfad;
 }
 .sub-eyebrow {

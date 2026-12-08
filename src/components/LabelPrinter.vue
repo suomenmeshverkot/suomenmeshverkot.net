@@ -2,8 +2,31 @@
 import { computed, ref, useTemplateRef } from 'vue'
 import type { Network } from '../../shared/mesh.ts'
 import NodeLabel from './NodeLabel.vue'
+import { labelPdf } from '@/labelPdf'
 
-const props = defineProps<{ code: string; name: string; nodeId: string; network: Network }>()
+const props = defineProps<{
+  /** Registry code. Omit for a standalone label (see NodeLabel). */
+  code?: string
+  email?: string
+  note?: string
+  name: string
+  nodeId: string
+  network: Network
+  /** Disable printing, e.g. while a standalone form is incomplete. */
+  disabled?: boolean
+}>()
+
+/** Filename/title part: the registry code, or a slug of the node name. */
+const fileTag = computed(
+  () =>
+    props.code ??
+    (props.name
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') ||
+      'node'),
+)
 
 interface Preset {
   id: string
@@ -35,7 +58,7 @@ function printDocument(body: string, page: string): void {
   document.body.append(frame)
   const doc = frame.contentDocument!
   doc.open()
-  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Nodelappu ${props.code}</title>
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Nodelappu ${fileTag.value}</title>
 <style>@page{${page}}html,body{margin:0;padding:0}svg{display:block}
 .sheet{display:flex;flex-wrap:wrap;gap:4mm;padding:0}
 .sheet svg{outline:0.2mm dashed #999}</style></head><body>${body}</body></html>`)
@@ -51,6 +74,7 @@ function printDocument(body: string, page: string): void {
 }
 
 function printLabel(): void {
+  if (props.disabled) return
   const { w, h } = preset.value
   printDocument(svgMarkup(), `size:${w}mm ${h}mm;margin:0`)
 }
@@ -70,14 +94,17 @@ function printSheet(): void {
   )
 }
 
-function downloadSvg(): void {
-  const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${svgMarkup()}`], {
-    type: 'image/svg+xml',
+function downloadPdf(): void {
+  if (props.disabled) return
+  const drawing = label.value?.drawing
+  if (!drawing) throw new Error('label not rendered')
+  const blob = new Blob([labelPdf(drawing, `Nodelappu ${fileTag.value}`)], {
+    type: 'application/pdf',
   })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `nodelappu-${props.code}-${preset.value.id}.svg`
+  a.download = `nodelappu-${fileTag.value}-${preset.value.id}.pdf`
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -89,6 +116,8 @@ function downloadSvg(): void {
       <NodeLabel
         ref="label"
         :code="code"
+        :email="email"
+        :note="note"
         :name="name"
         :node-id="nodeId"
         :network="network"
@@ -104,11 +133,13 @@ function downloadSvg(): void {
         </select>
       </label>
       <div class="sub-actions">
-        <button class="sub-btn" type="submit">Tulosta tarra</button>
-        <button class="sub-btn secondary" type="button" @click="printSheet">
+        <button class="sub-btn" type="submit" :disabled="disabled">Tulosta tarra</button>
+        <button class="sub-btn secondary" type="button" :disabled="disabled" @click="printSheet">
           Tulosta A4-arkki
         </button>
-        <button class="sub-btn secondary" type="button" @click="downloadSvg">Lataa SVG</button>
+        <button class="sub-btn secondary" type="button" :disabled="disabled" @click="downloadPdf">
+          Lataa PDF
+        </button>
       </div>
       <p class="sub-hint">
         Tarratulostimessa valitse tulostusasetuksista oikea tarrakoko ja 100 % skaalaus. Ulos

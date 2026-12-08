@@ -20,6 +20,18 @@ const router = createRouter({
       component: () => import('../views/RegisterView.vue'),
     },
     {
+      path: '/lappu/oma',
+      name: 'standalone-label',
+      component: () => import('../views/StandaloneLabelView.vue'),
+    },
+    {
+      // Standalone label QR target: /MIKA-TAMA-ON/MESHTASTIC (uppercase for a smaller QR).
+      path: '/mika-tama-on/:network?',
+      name: 'what-is-this',
+      component: () => import('../views/WhatIsThisView.vue'),
+      props: true,
+    },
+    {
       // Linked from the label QR code. The QR encodes /N/<CODE> in uppercase; routes are
       // case-insensitive, so both forms match.
       path: '/n/:code',
