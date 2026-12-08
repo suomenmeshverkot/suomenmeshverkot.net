@@ -3,21 +3,18 @@ import SitePageHeader from '@/components/SitePageHeader.vue'
 import SitePageFooter from '@/components/SitePageFooter.vue'
 </script>
 <template>
-  <div class="content-page about">
+  <div class="content-page">
     <SitePageHeader />
-    <main class="about-content">
-      <h1>This is an about page</h1>
+    <main class="content-page__main">
+      <h1>About us</h1>
+      <p>
+        Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut
+        labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
+        laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in
+        voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat
+        cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
+      </p>
     </main>
     <SitePageFooter />
   </div>
 </template>
-
-<style>
-@media (min-width: 1024px) {
-  .about {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-  }
-}
-</style>
