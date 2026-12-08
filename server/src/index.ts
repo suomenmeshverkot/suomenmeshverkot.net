@@ -31,7 +31,14 @@ const registryHttp = registry
   ? createRegistryHandler({
       registry,
       store,
-      mailer: createMailer(config.registry.smtpUrl, config.registry.mailFrom),
+      mailer: createMailer(
+        {
+          url: config.registry.smtpUrl,
+          user: config.registry.smtpUser,
+          pass: config.registry.smtpPass,
+        },
+        config.registry.mailFrom,
+      ),
       pow: new Pow({
         secret: config.registry.powSecret || randomBytes(32).toString('hex'),
         maxNumber: config.registry.powMaxNumber,

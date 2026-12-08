@@ -75,7 +75,7 @@ docker compose logs -f
 State is saved to the `mesh-api-data` volume every minute and on shutdown. The registry database
 (`/data/registry.db`) lives on the same volume: back it up, it holds owners' registrations.
 
-For the registry in production set `SMTP_URL`, `MAIL_FROM` (a domain with SPF/DKIM so mail isn't
+For the registry in production set `SMTP_URL` (+ `SMTP_USER`/`SMTP_PASS`), `MAIL_FROM` (a domain with SPF/DKIM so mail isn't
 spam-foldered), `POW_SECRET` and `TRUST_PROXY=true` behind Caddy/nginx.
 
 Licensing note: `@meshtastic/protobufs` is GPL-3.0. Building and running the image yourself is

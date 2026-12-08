@@ -64,6 +64,8 @@ export const config = {
     siteUrl: str('PUBLIC_SITE_URL', 'https://suomenmeshverkot.net'),
     /** e.g. smtps://user:pass@smtp.example.fi:465. Empty: mails are printed to the log. */
     smtpUrl: str('SMTP_URL', ''),
+    smtpUser: str('SMTP_USER', ''),
+    smtpPass: process.env.SMTP_PASS ?? '',
     mailFrom: str('MAIL_FROM', 'Suomen Meshverkot <noreply@suomenmeshverkot.net>'),
     /** HMAC key for anti-spam challenges. Random per start if unset. */
     powSecret: str('POW_SECRET', ''),
