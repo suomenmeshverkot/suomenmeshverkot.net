@@ -15,6 +15,11 @@ const router = createRouter({
       component: () => import('../views/LiveView.vue'),
     },
     {
+      path: '/taajuudet',
+      name: 'taajuudet',
+      component: () => import('../views/FrequencyView.vue'),
+    },
+    {
       path: '/about',
       name: 'about',
       // route level code-splitting
