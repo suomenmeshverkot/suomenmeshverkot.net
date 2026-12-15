@@ -5,6 +5,8 @@ import Markdown from '@/components/Markdown.vue'
 import SitePageHeader from '@/components/SitePageHeader.vue'
 import SitePageFooter from '@/components/SitePageFooter.vue'
 
+defineProps<{ slug: string; title?: string; useAnchors: boolean }>()
+
 const route = useRoute()
 let highlightTimer: number | undefined
 
@@ -21,9 +23,7 @@ async function highlightSection(hash: string) {
   section.classList.add('section-highlight')
 
   if (highlightTimer !== undefined) window.clearTimeout(highlightTimer)
-  highlightTimer = window.setTimeout(() => {
-    section.classList.remove('section-highlight')
-  }, 2600)
+  highlightTimer = window.setTimeout(() => section.classList.remove('section-highlight'), 2600)
 }
 
 watch(() => route.hash, highlightSection, { immediate: true, flush: 'post' })
@@ -36,7 +36,7 @@ onBeforeUnmount(() => {
   <div class="content-page">
     <SitePageHeader />
     <main class="content-page__main">
-      <Markdown src="content/etiquette.md" useAnchors />
+      <Markdown :src="`content/${slug}.md`" :title="title" :use-anchors="useAnchors" />
     </main>
     <SitePageFooter />
   </div>

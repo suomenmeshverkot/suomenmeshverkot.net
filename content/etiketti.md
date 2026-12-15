@@ -1,6 +1,8 @@
 ---
 title: Mesh etiketti
 description: Mesh käyttäytymisohjeet
+useAnchors: true
+draft: false
 ---
 
 # Mesh etiketti

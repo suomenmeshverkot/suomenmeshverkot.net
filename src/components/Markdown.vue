@@ -6,6 +6,8 @@ const props = withDefaults(
   defineProps<{
     /** Raw Markdown source, for content already imported by the caller. */
     content?: string
+    /** Render this page title as its H1 and omit the first H1 from the Markdown body. */
+    title?: string
     /** Project-relative Markdown file path, such as `content/etiquette.md`. */
     src?: string
     /** Add section IDs and permalink links to level-two headings. */
@@ -81,8 +83,11 @@ const html = computed(() => {
     }
   }
 
-  const markdownSource = (source ?? '').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
-  return markdown.render(markdownSource)
+  let markdownSource = (source ?? '').replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
+  if (props.title) markdownSource = markdownSource.replace(/^\s*#\s+.*(?:\r?\n|$)/, '')
+
+  const title = props.title ? `<h1>${markdown.utils.escapeHtml(props.title)}</h1>` : ''
+  return `${title}${markdown.render(markdownSource)}`
 })
 </script>
 
