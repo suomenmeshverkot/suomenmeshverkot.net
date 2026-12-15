@@ -16,6 +16,9 @@ export default defineConfig({
     },
   },
   server: {
+    watch: {
+      ignored: ['**/.trunk/**'],
+    },
     // Mesh API from server/ (npm run dev there).
     proxy: {
       '/api': 'http://localhost:8080',
