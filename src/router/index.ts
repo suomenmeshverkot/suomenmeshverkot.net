@@ -40,6 +40,12 @@ const router = createRouter({
       props: true,
     },
     {
+      // Owner's overview: one emailed link covers every node of the address.
+      path: '/hallinta',
+      name: 'manage-overview',
+      component: () => import('../views/ManageOverviewView.vue'),
+    },
+    {
       path: '/hallinta/:code',
       name: 'manage',
       component: () => import('../views/ManageView.vue'),

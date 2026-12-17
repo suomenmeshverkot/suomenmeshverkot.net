@@ -38,14 +38,20 @@ Owners register a node at `/lappu`, confirm by email, then print a label whose Q
 | Route | Description |
 | --- | --- |
 | `GET /api/pow` | Anti-spam challenge; every POST below needs a solved one in `pow` |
-| `POST /api/registrations` | Register; emails a confirm/manage link `…/hallinta/<code>#t=<token>` |
+| `POST /api/registrations` | Register; emails a confirm/manage link `…/hallinta/<code>?vahvista=1#t=<token>` |
 | `GET /api/registrations/:code` | Public profile + `live` node state (confirmed registrations only) |
-| `POST /api/manage-link` | Email fresh manage links for an address (same answer whether it exists) |
-| `GET/PUT/DELETE /api/manage/:code` | Owner view/edit/delete with `Authorization: Bearer <token>`; the first use confirms the email |
+| `POST /api/manage-link` | Email one manage link `…/hallinta#t=<token>` for an address (same answer whether it exists) |
+| `GET /api/manage` | All of the token's email's nodes, confirmed or not (`Authorization: Bearer <token>`) |
+| `GET/PUT/DELETE /api/manage/:code` | Owner view/edit/delete of one of those nodes |
+| `POST /api/manage/:code/confirm` | Confirm a registration, making it public |
 | `POST /api/contact/:code` | Relay a message to the owner (`Reply-To` = sender); owner email never exposed |
 
 - A node can have only one confirmed owner; unconfirmed registrations are deleted after 48 h.
-- Codes are 6 chars Crockford base32; manage tokens are stored hashed and expire after 7 days.
+- Codes are 6 chars Crockford base32, one per node; that is what the label links to.
+- A manage token belongs to an email address and covers all of its nodes. Tokens are stored hashed
+  and expire after 7 days. A token never confirms anything by itself: the registration email's
+  link confirms its own node, other pending nodes are confirmed with a button. Relayed contact
+  emails carry no token, so forwarding one does not hand out access.
 - Without `SMTP_URL`, emails are printed to the log (handy in dev: copy the link from there).
 
 ## Develop

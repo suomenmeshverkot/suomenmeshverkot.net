@@ -15,7 +15,7 @@ export const LIMITS = {
   perEmail: 20,
 } as const
 
-/** Manage links work this long after they are sent. */
+/** Manage links work this long after they are sent. A link covers every node of one email. */
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000
 /** Registrations whose email is never confirmed are deleted after this. */
 const UNVERIFIED_TTL_MS = 48 * 60 * 60 * 1000
@@ -141,6 +141,7 @@ function toProfile(row: Row): PrivateNodeProfile {
     locationHint: row.location_hint ?? undefined,
     contactEnabled: row.contact_enabled === 1,
     email: row.email,
+    confirmed: row.verified_at !== null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -172,11 +173,34 @@ export class Registry {
       CREATE UNIQUE INDEX IF NOT EXISTS registrations_node
         ON registrations (network, node_id) WHERE verified_at IS NOT NULL;
       CREATE INDEX IF NOT EXISTS registrations_email ON registrations (email);
+    `)
+    this.#migrateTokens()
+    this.#db.exec(`
+      -- A manage token belongs to an email address and unlocks every node registered to it.
       CREATE TABLE IF NOT EXISTS tokens (
         hash       TEXT PRIMARY KEY,
-        code       TEXT NOT NULL REFERENCES registrations (code) ON DELETE CASCADE,
+        email      TEXT NOT NULL COLLATE NOCASE,
         expires_at INTEGER NOT NULL
       );
+    `)
+  }
+
+  /** Tokens used to belong to a single registration; re-key live ones to its email address. */
+  #migrateTokens(): void {
+    const columns = this.#db.prepare('PRAGMA table_info(tokens)').all() as { name: string }[]
+    if (!columns.some((c) => c.name === 'code')) return
+    this.#db.exec(`
+      BEGIN;
+      CREATE TABLE tokens_by_email (
+        hash       TEXT PRIMARY KEY,
+        email      TEXT NOT NULL COLLATE NOCASE,
+        expires_at INTEGER NOT NULL
+      );
+      INSERT INTO tokens_by_email (hash, email, expires_at)
+        SELECT t.hash, r.email, t.expires_at FROM tokens t JOIN registrations r ON r.code = t.code;
+      DROP TABLE tokens;
+      ALTER TABLE tokens_by_email RENAME TO tokens;
+      COMMIT;
     `)
   }
 
@@ -198,7 +222,10 @@ export class Registry {
       .get(network, nodeId, exceptCode)
   }
 
-  /** Creates an unconfirmed registration and returns its code plus a manage token to email. */
+  /**
+   * Creates an unconfirmed registration and returns its code plus a manage token to email. The
+   * token covers all of the address's nodes; opening the link does not confirm anything by itself.
+   */
   create(
     input: NodeProfileInput,
     email: string,
@@ -232,7 +259,7 @@ export class Registry {
           now,
           now,
         )
-        return { code, token: this.issueToken(code, now) }
+        return { code, token: this.issueToken(email, now) }
       } catch (err) {
         // Code collision (1 in ~10^9 per existing row): retry with a new one.
         if (attempt < 5 && /UNIQUE|PRIMARY/.test((err as Error).message)) continue
@@ -241,31 +268,51 @@ export class Registry {
     }
   }
 
-  issueToken(code: string, now = Date.now()): string {
+  issueToken(email: string, now = Date.now()): string {
     const token = randomBytes(32).toString('base64url')
     this.#db
-      .prepare('INSERT INTO tokens (hash, code, expires_at) VALUES (?, ?, ?)')
-      .run(hashToken(token), code, now + TOKEN_TTL_MS)
+      .prepare('INSERT INTO tokens (hash, email, expires_at) VALUES (?, ?, ?)')
+      .run(hashToken(token), email, now + TOKEN_TTL_MS)
     return token
   }
 
+  /** The email address a manage token belongs to, if the token is valid. */
+  session(token: string, now = Date.now()): string | undefined {
+    const row = this.#db
+      .prepare('SELECT email FROM tokens WHERE hash = ? AND expires_at > ?')
+      .get(hashToken(token), now) as { email: string } | undefined
+    return row?.email
+  }
+
+  /** All registrations of an address, confirmed or not, oldest first. */
+  listOwned(email: string): PrivateNodeProfile[] {
+    const rows = this.#db
+      .prepare('SELECT * FROM registrations WHERE email = ? ORDER BY created_at, code')
+      .all(email) as unknown as Row[]
+    return rows.map(toProfile)
+  }
+
+  /** One registration, if it belongs to the address. */
+  getOwned(email: string, code: string): PrivateNodeProfile | undefined {
+    const row = this.#db
+      .prepare('SELECT * FROM registrations WHERE code = ? AND email = ?')
+      .get(code, email) as Row | undefined
+    return row && toProfile(row)
+  }
+
   /**
-   * Checks a manage token. The first successful use confirms the email address and so makes the
-   * registration public; that fails if someone else confirmed the same node in the meantime.
+   * Confirms a registration, which makes it public. Fails if someone else confirmed the same node
+   * in the meantime. Confirming twice is harmless.
    */
-  authorize(code: string, token: string, now = Date.now()): PrivateNodeProfile | undefined {
-    const valid = this.#db
-      .prepare('SELECT 1 FROM tokens WHERE hash = ? AND code = ? AND expires_at > ?')
-      .get(hashToken(token), code, now)
-    if (!valid) return undefined
+  confirm(code: string, now = Date.now()): PrivateNodeProfile {
     const row = this.#row(code)
-    if (!row) return undefined
+    if (!row) throw new ConflictError('Nodea ei löytynyt.')
     if (row.verified_at === null) {
       if (this.#nodeTaken(row.network, row.node_id, code))
         throw new ConflictError('Joku muu ehti vahvistaa tämän noden ensin.')
       this.#db.prepare('UPDATE registrations SET verified_at = ? WHERE code = ?').run(now, code)
     }
-    return toProfile(row)
+    return toProfile(this.#row(code)!)
   }
 
   /** Public lookup: only confirmed registrations exist publicly. */
@@ -300,18 +347,19 @@ export class Registry {
     this.#db.prepare('DELETE FROM registrations WHERE code = ?').run(code)
   }
 
-  /** Codes registered to an email address, for re-sending manage links. */
-  codesForEmail(email: string): { code: string; name: string }[] {
-    return this.#db
-      .prepare('SELECT code, name FROM registrations WHERE email = ? ORDER BY created_at')
-      .all(email) as { code: string; name: string }[]
-  }
-
-  /** Delete expired tokens and registrations that were never confirmed. */
+  /**
+   * Delete expired tokens, registrations that were never confirmed, and tokens of addresses that
+   * no longer have any registrations (so a deleted owner's address does not linger).
+   */
   prune(now = Date.now()): void {
-    this.#db.prepare('DELETE FROM tokens WHERE expires_at <= ?').run(now)
     this.#db
       .prepare('DELETE FROM registrations WHERE verified_at IS NULL AND created_at <= ?')
       .run(now - UNVERIFIED_TTL_MS)
+    this.#db
+      .prepare(
+        `DELETE FROM tokens
+         WHERE expires_at <= ? OR email NOT IN (SELECT email FROM registrations)`,
+      )
+      .run(now)
   }
 }

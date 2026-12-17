@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Public node page behind the label QR code: /n/<code>.
 import { computed, onMounted, ref } from 'vue'
-import type { ContactRequest, Network, PublicNodeProfile } from '../../shared/mesh.ts'
+import type { ContactRequest, PublicNodeProfile } from '../../shared/mesh.ts'
 import { ApiRequestError, apiJson, solvePow } from '@/api'
 import { useSubmit } from '@/composables/useSubmit'
+import { ago, NETWORK_LABEL } from '@/format'
 import { MESH_FINLAND_DISCORD } from '@/links'
 
 const props = defineProps<{ code: string }>()
@@ -22,18 +23,6 @@ onMounted(async () => {
     else loadError.value = (err as Error).message
   }
 })
-
-const NETWORK_LABEL: Record<Network, string> = { meshtastic: 'Meshtastic', meshcore: 'MeshCore' }
-
-function ago(ms: number): string {
-  const s = Math.max(0, Math.round((Date.now() - ms) / 1000))
-  if (s < 90) return 'juuri äsken'
-  const m = Math.round(s / 60)
-  if (m < 60) return `${m} min sitten`
-  const h = Math.round(m / 60)
-  if (h < 48) return `${h} h sitten`
-  return `${Math.round(h / 24)} pv sitten`
-}
 
 const live = computed(() => node.value?.live)
 const battery = computed(() => {

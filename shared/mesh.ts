@@ -146,9 +146,17 @@ export interface PublicNodeProfile extends NodeProfileInput {
   live?: MeshNode
 }
 
-/** What the owner sees on the manage page. */
+/** What the owner sees on the manage pages. */
 export interface PrivateNodeProfile extends PublicNodeProfile {
   email: string
+  /** False until the owner confirms the registration; only confirmed nodes are public. */
+  confirmed: boolean
+}
+
+/** GET /api/manage: every node registered to the manage link's email address. */
+export interface ManageOverview {
+  email: string
+  nodes: PrivateNodeProfile[]
 }
 
 export interface ContactRequest {

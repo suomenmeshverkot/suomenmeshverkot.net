@@ -2,7 +2,13 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { after, before, test } from 'node:test'
-import type { PowChallenge, PowSolution, PublicNodeProfile } from '../../shared/mesh.ts'
+import type {
+  ManageOverview,
+  PowChallenge,
+  PowSolution,
+  PrivateNodeProfile,
+  PublicNodeProfile,
+} from '../../shared/mesh.ts'
 import { createHttpServer } from './http.ts'
 import type { Mail } from './mail.ts'
 import { Pow } from './pow.ts'
@@ -74,18 +80,26 @@ test('register, confirm by link, view publicly, contact owner, delete', async ()
   assert.equal((await post('/api/registrations', { ...form, pow })).status, 202)
   assert.equal((await post('/api/registrations', { ...form, pow })).status, 400, 'pow single use')
 
-  const link = /https:\/\/example\.fi\/hallinta\/(\w{6})#t=(\S+)/.exec(mails.at(-1)!.text)!
+  const link = /https:\/\/example\.fi\/hallinta\/(\w{6})\?vahvista=1#t=(\S+)/.exec(
+    mails.at(-1)!.text,
+  )!
   const [, code, token] = link
-  assert.equal(
-    (await fetch(`${base}/api/registrations/${code}`)).status,
-    404,
-    'private until confirmed',
-  )
+  const isPublic = async () => (await fetch(`${base}/api/registrations/${code}`)).status === 200
+  assert.equal(await isPublic(), false, 'private until confirmed')
 
   const auth = { Authorization: `Bearer ${token}` }
   const owned = await fetch(`${base}/api/manage/${code}`, { headers: auth })
   assert.equal(owned.status, 200)
-  assert.equal(((await owned.json()) as { email: string }).email, 'owner@example.fi')
+  const ownedBody = (await owned.json()) as PrivateNodeProfile
+  assert.equal(ownedBody.email, 'owner@example.fi')
+  assert.equal(ownedBody.confirmed, false)
+  assert.equal(await isPublic(), false, 'viewing does not confirm')
+
+  const confirm = await fetch(`${base}/api/manage/${code}/confirm`, {
+    method: 'POST',
+    headers: auth,
+  })
+  assert.equal(((await confirm.json()) as PrivateNodeProfile).confirmed, true)
 
   const pub = (await (
     await fetch(`${base}/api/registrations/${code!.toLowerCase()}`)
@@ -93,6 +107,7 @@ test('register, confirm by link, view publicly, contact owner, delete', async ()
   assert.equal(pub.name, 'Testinode')
   assert.equal(pub.live?.longName, 'Live name')
   assert.equal('email' in pub, false, 'email never public')
+  assert.equal('confirmed' in pub, false)
 
   const contact = await post(`/api/contact/${code}`, {
     senderName: 'Löytäjä',
@@ -103,6 +118,7 @@ test('register, confirm by link, view publicly, contact owner, delete', async ()
   assert.equal(contact.status, 202)
   assert.equal(mails.at(-1)!.to, 'owner@example.fi')
   assert.match(mails.at(-1)!.replyTo!, /finder@example\.fi/)
+  assert.doesNotMatch(mails.at(-1)!.text, /#t=/, 'relayed mail carries no manage token')
 
   const bad = await post(`/api/contact/${code}`, {
     senderName: 'x',
@@ -129,6 +145,48 @@ test('register, confirm by link, view publicly, contact owner, delete', async ()
   const del = await fetch(`${base}/api/manage/${code}`, { method: 'DELETE', headers: auth })
   assert.equal(del.status, 204)
   assert.equal((await fetch(`${base}/api/registrations/${code}`)).status, 404)
+})
+
+test("one manage link lists and unlocks all of an owner's nodes", async () => {
+  const register = async (nodeId: string, email: string) => {
+    const form = { network: 'meshtastic', nodeId, name: `Node ${nodeId}`, contactEnabled: false }
+    const res = await post('/api/registrations', { ...form, email, pow: await solve() })
+    assert.equal(res.status, 202)
+    return /\/hallinta\/(\w{6})/.exec(mails.at(-1)!.text)![1]!
+  }
+  const a = await register('!0000000a', 'many@example.fi')
+  const b = await register('!0000000b', 'Many@example.fi')
+  const other = await register('!0000000c', 'someone@example.fi')
+
+  const sent = mails.length
+  assert.equal(
+    (await post('/api/manage-link', { email: 'many@example.fi', pow: await solve() })).status,
+    202,
+  )
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(mails.length, sent + 1, 'one mail')
+  const text = mails.at(-1)!.text
+  const links = [...text.matchAll(/https:\/\/example\.fi\/hallinta\S*/g)].map((m) => m[0])
+  assert.equal(links.length, 1, 'one link')
+  const token = /^https:\/\/example\.fi\/hallinta#t=(\S+)$/.exec(links[0]!)![1]!
+  assert.match(text, /Node !0000000a/)
+  assert.match(text, /Node !0000000b/)
+
+  const auth = { Authorization: `Bearer ${token}` }
+  const overview = (await (
+    await fetch(`${base}/api/manage`, { headers: auth })
+  ).json()) as ManageOverview
+  assert.deepEqual(
+    overview.nodes.map((n) => n.code),
+    [a, b],
+  )
+  assert.equal((await fetch(`${base}/api/manage/${b}`, { headers: auth })).status, 200)
+  assert.equal(
+    (await fetch(`${base}/api/manage/${other}`, { headers: auth })).status,
+    404,
+    "another owner's node",
+  )
+  assert.equal((await fetch(`${base}/api/manage`)).status, 401)
 })
 
 test('manage-link answers the same for unknown addresses', async () => {

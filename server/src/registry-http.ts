@@ -3,13 +3,23 @@
 //   GET    /api/pow                    proof-of-work challenge for the forms below
 //   POST   /api/registrations          register a node; emails a confirm/manage link
 //   GET    /api/registrations/:code    public node page data (confirmed registrations only)
-//   POST   /api/manage-link            email fresh manage links for an address
-//   GET    /api/manage/:code           owner view (Authorization: Bearer <token>); confirms email
+//   POST   /api/manage-link            email a fresh manage link for an address
+//   GET    /api/manage                 owner's nodes (Authorization: Bearer <token>)
+//   GET    /api/manage/:code           one of the owner's nodes
+//   POST   /api/manage/:code/confirm   confirm a registration, making it public
 //   PUT    /api/manage/:code           update profile
 //   DELETE /api/manage/:code           delete registration
 //   POST   /api/contact/:code          relay a message to the owner by email
+//
+// A manage token belongs to an email address and covers all of its nodes. Each node keeps its own
+// code, which is what the printed label links to.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { ApiError, PrivateNodeProfile, PublicNodeProfile } from '../../shared/mesh.ts'
+import type {
+  ApiError,
+  ManageOverview,
+  PrivateNodeProfile,
+  PublicNodeProfile,
+} from '../../shared/mesh.ts'
 import { clientIp, HttpError, readJson, sendJson } from './http-util.ts'
 import { log } from './log.ts'
 import type { Mailer } from './mail.ts'
@@ -60,13 +70,20 @@ export function createRegistryHandler(deps: RegistryHttpDeps): {
     linksPerEmail: new RateLimiter(3, 60 * MINUTE),
   }
 
-  const manageUrl = (code: string, token: string) => `${site}/hallinta/${code}#t=${token}`
+  /** The owner's overview, or one node's page with `code`; `confirm` confirms that node on open. */
+  const manageUrl = (token: string, code?: string, confirm = false) =>
+    `${site}/hallinta${code ? `/${code}` : ''}${confirm ? '?vahvista=1' : ''}#t=${token}`
   const nodeUrl = (code: string) => `${site}/n/${code}`
 
   function toPublic(profile: PrivateNodeProfile): PublicNodeProfile {
-    const { email: _email, ...rest } = profile
+    const { email: _email, confirmed: _confirmed, ...rest } = profile
     return { ...rest, live: store.getNode(profile.network, profile.nodeId) }
   }
+
+  const toOwner = (profile: PrivateNodeProfile): PrivateNodeProfile => ({
+    ...profile,
+    live: store.getNode(profile.network, profile.nodeId),
+  })
 
   function fail(res: ServerResponse, status: number, error: string, field?: string): true {
     const body: ApiError = field ? { error, field } : { error }
@@ -105,11 +122,12 @@ export function createRegistryHandler(deps: RegistryHttpDeps): {
           'Hei!',
           '',
           `Rekisteröit noden ${input.name} (${input.nodeId}) Suomen Meshverkkojen nodehakemistoon.`,
-          'Vahvista sähköpostiosoitteesi ja tulosta noden lappu avaamalla tämä linkki:',
+          'Vahvista rekisteröinti ja tulosta noden lappu avaamalla tämä linkki:',
           '',
-          manageUrl(code, token),
+          manageUrl(token, code, true),
           '',
-          'Linkki on voimassa 7 päivää. Samalla linkillä voit myöhemmin muokata tai poistaa tiedot.',
+          'Linkki on voimassa 7 päivää. Samalla linkillä näet kaikki sähköpostiisi rekisteröidyt',
+          'nodet ja voit muokata tai poistaa niiden tietoja.',
           '',
           'Jos et tehnyt rekisteröintiä, voit jättää viestin huomiotta. Vahvistamaton',
           'rekisteröinti poistuu automaattisesti 48 tunnin kuluttua.',
@@ -133,24 +151,24 @@ export function createRegistryHandler(deps: RegistryHttpDeps): {
     // Always answer the same way so the form cannot be used to test which addresses exist.
     sendJson(res, 202, { ok: true })
     if (!limits.linksPerEmail.take(email.toLowerCase())) return
-    const regs = registry.codesForEmail(email)
-    if (regs.length === 0) return
-    const lines = regs.flatMap(({ code, name }) => [
-      `${name}:`,
-      manageUrl(code, registry.issueToken(code)),
-      '',
-    ])
+    const nodes = registry.listOwned(email)
+    if (nodes.length === 0) return
     mailer
       .send({
         to: email,
-        subject: 'Nodejesi hallintalinkit',
+        subject: 'Nodejesi hallintalinkki',
         text: [
           'Hei!',
           '',
-          'Tässä hallintalinkit sähköpostiisi rekisteröityihin nodeihin. Linkit ovat voimassa 7 päivää.',
+          'Tällä linkillä hallitset kaikkia sähköpostiisi rekisteröityjä nodeja:',
           '',
-          ...lines,
-          'Jos et pyytänyt linkkejä, voit jättää viestin huomiotta.',
+          manageUrl(registry.issueToken(email)),
+          '',
+          'Linkki on voimassa 7 päivää. Rekisteröidyt nodet:',
+          '',
+          ...nodes.map((n) => `- ${n.name} (${n.nodeId})`),
+          '',
+          'Jos et pyytänyt linkkiä, voit jättää viestin huomiotta.',
           '',
           '– Suomen Meshverkot',
         ].join('\n'),
@@ -158,14 +176,32 @@ export function createRegistryHandler(deps: RegistryHttpDeps): {
       .catch((err: Error) => log.error('Manage link mail failed:', err.message))
   }
 
-  async function manage(req: IncomingMessage, res: ServerResponse, code: string) {
-    const owned = registry.authorize(code, bearer(req))
-    if (!owned) throw new HttpError(401, 'Hallintalinkki on vanhentunut tai virheellinen.')
-    if (req.method === 'GET') return sendJson(res, 200, { ...toPublic(owned), email: owned.email })
-    if (req.method === 'PUT') {
-      const updated = registry.update(code, parseProfileInput(await readJson(req)))
-      return sendJson(res, 200, { ...toPublic(updated), email: updated.email })
+  function session(req: IncomingMessage): string {
+    const email = registry.session(bearer(req))
+    if (!email) throw new HttpError(401, 'Hallintalinkki on vanhentunut tai virheellinen.')
+    return email
+  }
+
+  function overview(req: IncomingMessage, res: ServerResponse) {
+    const email = session(req)
+    const body: ManageOverview = { email, nodes: registry.listOwned(email).map(toOwner) }
+    sendJson(res, 200, body)
+  }
+
+  async function manage(req: IncomingMessage, res: ServerResponse, code: string, action?: string) {
+    const owned = registry.getOwned(session(req), code)
+    if (!owned) throw new HttpError(404, 'Nodea ei löytynyt.')
+    if (action === 'confirm') {
+      if (req.method !== 'POST') throw new HttpError(405, 'method not allowed')
+      return sendJson(res, 200, toOwner(registry.confirm(code)))
     }
+    if (req.method === 'GET') return sendJson(res, 200, toOwner(owned))
+    if (req.method === 'PUT')
+      return sendJson(
+        res,
+        200,
+        toOwner(registry.update(code, parseProfileInput(await readJson(req)))),
+      )
     if (req.method === 'DELETE') {
       registry.delete(code)
       res.writeHead(204)
@@ -211,8 +247,8 @@ export function createRegistryHandler(deps: RegistryHttpDeps): {
           `Vastaa tähän viestiin, niin vastaus menee lähettäjälle (${senderEmail}).`,
           'Lähettäjä ei näe sähköpostiosoitettasi, ellet vastaa.',
           '',
-          'Etkö halua viestejä? Poista yhteydenottolomake käytöstä tai muokkaa tietoja:',
-          manageUrl(code, registry.issueToken(code)),
+          'Etkö halua viestejä? Poista yhteydenottolomake käytöstä noden tiedoista.',
+          `Hallintalinkin saat sähköpostiisi osoitteesta ${site}/lappu`,
           '',
           '– Suomen Meshverkot',
         ].join('\n'),
@@ -246,8 +282,15 @@ export function createRegistryHandler(deps: RegistryHttpDeps): {
       return true
     }
 
-    const match = /^\/api\/(registrations|manage|contact)\/([^/]+)$/.exec(pathname)
+    if (pathname === '/api/manage' && method === 'GET') {
+      overview(req, res)
+      return true
+    }
+
+    const match = /^\/api\/(registrations|manage|contact)\/([^/]+)(?:\/(confirm))?$/.exec(pathname)
     if (!match) return false
+    // Only the manage routes have sub-actions.
+    if (match[3] && match[1] !== 'manage') return false
     const code = normalizeCode(decodeURIComponent(match[2]!))
     if (!code) return fail(res, 404, 'Nodea ei löytynyt.')
 
@@ -260,7 +303,7 @@ export function createRegistryHandler(deps: RegistryHttpDeps): {
         return true
       }
       case 'manage':
-        await manage(req, res, code)
+        await manage(req, res, code, match[3])
         return true
       case 'contact':
         if (method !== 'POST') return false

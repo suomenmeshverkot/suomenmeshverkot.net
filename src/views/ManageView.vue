@@ -1,20 +1,24 @@
 <script setup lang="ts">
+// One node's page under the owner's manage link: confirm, print the label, edit, delete.
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import type { NodeProfileInput, PrivateNodeProfile } from '../../shared/mesh.ts'
 import { ApiRequestError, apiJson, nodePageUrl } from '@/api'
 import LabelPrinter from '@/components/LabelPrinter.vue'
 import NodeProfileFields from '@/components/NodeProfileFields.vue'
 import { useSubmit } from '@/composables/useSubmit'
+import { EXPIRED_LINK_MESSAGE, NO_LINK_MESSAGE, takeManageToken } from '@/manageToken'
 
 const props = defineProps<{ code: string }>()
+const route = useRoute()
 const router = useRouter()
 const code = props.code.toUpperCase()
-const storageKey = `smv-manage:${code}`
 
 const profile = ref<PrivateNodeProfile | null>(null)
 const form = ref<NodeProfileInput | null>(null)
 const loadError = ref('')
+/** The token is valid, so the overview link works even when this node is not found. */
+const signedIn = ref(false)
 const saved = ref(false)
 let token = ''
 
@@ -29,39 +33,42 @@ function toForm(p: PrivateNodeProfile): NodeProfileInput {
   }
 }
 
-/**
- * The emailed link carries the token in the URL fragment (#t=…), which browsers never send to a
- * server. Keep it for this tab only and remove it from the address bar.
- */
-function takeToken(): string {
-  const fromHash = new URLSearchParams(window.location.hash.slice(1)).get('t')
-  try {
-    if (fromHash) sessionStorage.setItem(storageKey, fromHash)
-  } catch {
-    // Storage blocked: the token still works for this page view.
-  }
-  if (fromHash) history.replaceState(history.state, '', window.location.pathname)
-  try {
-    return fromHash ?? sessionStorage.getItem(storageKey) ?? ''
-  } catch {
-    return fromHash ?? ''
-  }
+function show(p: PrivateNodeProfile): void {
+  profile.value = p
+  form.value = toForm(p)
+}
+
+const confirmation = useSubmit()
+async function onConfirm(): Promise<void> {
+  await confirmation.submit(async () => {
+    show(
+      await apiJson<PrivateNodeProfile>(`/api/manage/${code}/confirm`, { method: 'POST', token }),
+    )
+  })
 }
 
 onMounted(async () => {
-  token = takeToken()
+  token = takeManageToken()
   if (!token) {
-    loadError.value = 'Tämä sivu avautuu sähköpostiin lähetetyllä hallintalinkillä.'
+    loadError.value = NO_LINK_MESSAGE
     return
   }
   try {
-    profile.value = await apiJson<PrivateNodeProfile>(`/api/manage/${code}`, { token })
-    form.value = toForm(profile.value)
+    show(await apiJson<PrivateNodeProfile>(`/api/manage/${code}`, { token }))
+    signedIn.value = true
   } catch (err) {
-    loadError.value =
-      err instanceof ApiRequestError && err.status === 401
-        ? 'Hallintalinkki on vanhentunut tai virheellinen. Pyydä uusi linkki.'
-        : (err as Error).message
+    if (err instanceof ApiRequestError && err.status === 401) loadError.value = EXPIRED_LINK_MESSAGE
+    else {
+      signedIn.value = err instanceof ApiRequestError && err.status === 404
+      loadError.value = (err as Error).message
+    }
+    return
+  }
+  // The link in the registration email confirms that one node. Other unconfirmed nodes under the
+  // same address wait for the owner to press the button: they may not be the owner's doing.
+  if ('vahvista' in route.query) {
+    await router.replace({ query: {} })
+    if (profile.value && !profile.value.confirmed) await onConfirm()
   }
 })
 
@@ -84,14 +91,7 @@ async function onDelete(): Promise<void> {
   if (!confirm('Poistetaanko node ja sen tiedot pysyvästi? Tulostettu lappu lakkaa toimimasta.'))
     return
   const ok = await remove.submit(() => apiJson(`/api/manage/${code}`, { method: 'DELETE', token }))
-  if (ok) {
-    try {
-      sessionStorage.removeItem(storageKey)
-    } catch {
-      // ignore
-    }
-    await router.replace({ name: 'register', query: { poistettu: '1' } })
-  }
+  if (ok) await router.replace({ name: 'manage-overview', query: { poistettu: '1' } })
 }
 </script>
 
@@ -99,7 +99,8 @@ async function onDelete(): Promise<void> {
   <main class="sub-page">
     <div class="sub-inner">
       <header class="sub-top">
-        <RouterLink class="sub-back" to="/">← suomenmeshverkot</RouterLink>
+        <RouterLink v-if="signedIn" class="sub-back" to="/hallinta">← Kaikki nodesi</RouterLink>
+        <RouterLink v-else class="sub-back" to="/">← suomenmeshverkot</RouterLink>
       </header>
 
       <p class="sub-eyebrow">Noden hallinta</p>
@@ -107,19 +108,41 @@ async function onDelete(): Promise<void> {
       <template v-if="loadError">
         <h1>Hallintalinkki</h1>
         <p class="sub-notice warn" role="alert">{{ loadError }}</p>
-        <p><RouterLink to="/lappu">Pyydä uusi hallintalinkki →</RouterLink></p>
+        <p v-if="signedIn"><RouterLink to="/hallinta">Näytä kaikki nodesi →</RouterLink></p>
+        <p v-else><RouterLink to="/lappu">Pyydä uusi hallintalinkki →</RouterLink></p>
       </template>
 
       <p v-else-if="!profile" class="sub-muted">Ladataan…</p>
 
       <template v-else>
         <h1>{{ profile.name }}</h1>
-        <p class="sub-lede">
-          Sähköposti vahvistettu ja nodesivu julkaistu:
-          <RouterLink :to="`/n/${profile.code}`">{{ nodePageUrl(profile.code) }}</RouterLink>
-        </p>
 
-        <section class="sub-card">
+        <template v-if="profile.confirmed">
+          <p class="sub-lede">
+            Nodesivu on julkaistu:
+            <RouterLink :to="`/n/${profile.code}`">{{ nodePageUrl(profile.code) }}</RouterLink>
+          </p>
+        </template>
+        <section v-else class="sub-card">
+          <h2>Vahvista rekisteröinti</h2>
+          <p>
+            Tätä nodea ei ole vielä vahvistettu, joten sen sivu ei ole julkinen eikä lappua voi
+            tulostaa. Jos rekisteröit sen itse, vahvista se. Jos et, poista se alta.
+          </p>
+          <p v-if="confirmation.error.value" class="sub-notice warn" role="alert">
+            {{ confirmation.error.value }}
+          </p>
+          <button
+            class="sub-btn"
+            type="button"
+            :disabled="confirmation.busy.value"
+            @click="onConfirm"
+          >
+            {{ confirmation.busy.value ? 'Vahvistetaan…' : 'Vahvista ja julkaise' }}
+          </button>
+        </section>
+
+        <section v-if="profile.confirmed" class="sub-card">
           <h2>Tulosta lappu</h2>
           <LabelPrinter
             :code="profile.code"

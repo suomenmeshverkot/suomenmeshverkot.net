@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRoute } from 'vue-router'
 import type { NodeProfileInput, RegisterRequest } from '../../shared/mesh.ts'
 import { apiJson, solvePow } from '@/api'
 import NodeProfileFields from '@/components/NodeProfileFields.vue'
@@ -16,7 +15,6 @@ const profile = ref<NodeProfileInput>({
   locationHint: '',
   contactEnabled: true,
 })
-const deleted = useRoute().query.poistettu === '1'
 const email = ref('')
 const consent = ref(false)
 const sentTo = ref('')
@@ -64,14 +62,12 @@ async function requestLink(): Promise<void> {
         sähköpostiosoitteesi näkyy lapussa.
       </p>
 
-      <p v-if="deleted && !sentTo" class="sub-notice">Node ja sen tiedot on poistettu.</p>
-
       <section v-if="sentTo" class="sub-card" aria-live="polite">
         <h2>Tarkista sähköpostisi</h2>
         <p>
           Lähetimme vahvistuslinkin osoitteeseen <strong>{{ sentTo }}</strong
-          >. Avaa linkki, niin nodesivu julkaistaan ja pääset tulostamaan lapun. Linkki on voimassa
-          7 päivää.
+          >. Avaa linkki, niin nodesivu julkaistaan ja pääset tulostamaan lapun. Samalla linkillä
+          hallitset kaikkia tähän osoitteeseen rekisteröityjä nodejasi. Linkki on voimassa 7 päivää.
         </p>
         <p class="sub-muted">Eikö viestiä kuulu? Katso roskapostikansio.</p>
       </section>
@@ -109,7 +105,8 @@ async function requestLink(): Promise<void> {
       <section class="sub-card">
         <h2>Onko nodesi jo rekisteröity?</h2>
         <p v-if="linkSent" class="sub-muted" aria-live="polite">
-          Jos osoitteella on rekisteröityjä nodeja, lähetimme sinne uudet hallintalinkit.
+          Jos osoitteella on rekisteröityjä nodeja, lähetimme sinne hallintalinkin, jolla näet ja
+          hallitset niitä kaikkia.
         </p>
         <form v-else class="sub-form" novalidate @submit.prevent="requestLink">
           <label class="sub-field" :class="{ invalid: link.fieldErrors.value.email }">
